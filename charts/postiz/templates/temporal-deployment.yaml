@@ -1,0 +1,91 @@
+{{- if .Values.temporal.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "postiz.fullname" . }}-temporal
+  labels:
+    {{- include "postiz.labels" . | nindent 4 }}
+    app.kubernetes.io/component: temporal
+spec:
+  replicas: 1
+  # Single Temporal server (frontend/history/matching/worker in one process).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "postiz.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: temporal
+  template:
+    metadata:
+      labels:
+        {{- include "postiz.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: temporal
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: temporal
+          image: "{{ .Values.temporal.image.repository }}:{{ .Values.temporal.image.tag }}"
+          imagePullPolicy: {{ .Values.temporal.image.pullPolicy }}
+          ports:
+            - name: grpc
+              containerPort: 7233
+              protocol: TCP
+          env:
+            # temporalio/auto-setup runs the SQL schema tool then starts the server.
+            - name: DB
+              value: {{ .Values.temporal.db.driver | quote }}
+            - name: POSTGRES_SEEDS
+              value: {{ .Values.temporal.db.host | quote }}
+            - name: DB_PORT
+              value: {{ .Values.temporal.db.port | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.temporal.db.user | quote }}
+            - name: POSTGRES_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.temporal.db.passwordSecret.name }}
+                  key: {{ .Values.temporal.db.passwordSecret.key }}
+            - name: DBNAME
+              value: {{ .Values.temporal.db.database | quote }}
+            - name: VISIBILITY_DBNAME
+              value: {{ .Values.temporal.db.visibilityDatabase | quote }}
+            - name: POSTGRES_TLS_ENABLED
+              value: {{ .Values.temporal.db.tls.enabled | quote }}
+            - name: POSTGRES_TLS_DISABLE_HOST_VERIFICATION
+              value: {{ .Values.temporal.db.tls.disableHostVerification | quote }}
+            # SQL visibility store (Postgres) — no Elasticsearch.
+            - name: ENABLE_ES
+              value: "false"
+            - name: SKIP_DB_CREATE
+              value: {{ .Values.temporal.skipDbCreate | quote }}
+            - name: DEFAULT_NAMESPACE
+              value: {{ .Values.temporal.namespace | quote }}
+            {{- with .Values.temporal.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.temporal.resources | nindent 12 }}
+      {{- with .Values.temporal.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.temporal.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

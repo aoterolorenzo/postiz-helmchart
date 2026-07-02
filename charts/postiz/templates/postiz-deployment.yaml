@@ -47,8 +47,13 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "postiz.fullname" . }}-config
+            {{- if .Values.secrets }}
             - secretRef:
                 name: {{ include "postiz.fullname" . }}-secrets
+            {{- end }}
+            {{- with .Values.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
         {{- if .Values.extraContainers }}

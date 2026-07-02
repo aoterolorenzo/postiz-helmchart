@@ -50,6 +50,15 @@ extraContainers: []
 extraVolumes: []
 extraVolumeMounts: []
 
+# Additional envFrom sources (ConfigMap/Secret) appended to the container.
+# Use this to inject sensitive env from an existing Secret you manage yourself
+# (e.g. a SealedSecret / ExternalSecret) instead of `secrets` below, so no
+# plaintext lives in values.yaml. Example:
+#   extraEnvFrom:
+#     - secretRef:
+#         name: postiz-secret
+extraEnvFrom: []
+
 autoscaling:
   enabled: false
   minReplicas: 1
@@ -61,6 +70,23 @@ nodeSelector: {}
 tolerations: []
 
 affinity: {}
+
+# Optional PersistentVolumeClaim for local upload storage
+# (STORAGE_PROVIDER=local). Mount it via extraVolumes/extraVolumeMounts, e.g.:
+#   extraVolumes:
+#     - name: data
+#       persistentVolumeClaim:
+#         claimName: <release>-data
+#   extraVolumeMounts:
+#     - { name: data, mountPath: /uploads, subPath: uploads }
+#     - { name: data, mountPath: /config,  subPath: config }
+persistence:
+  enabled: false
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+  annotations: {}
 
 # PostgreSQL configuration
 postgresql:
@@ -83,6 +109,39 @@ redis:
       ports:
         redis: 6379
 
+# Optional bundled Temporal. Postiz >= 2.12 requires a Temporal service for
+# scheduled posts / background workflows. When enabled, this deploys
+# temporalio/auto-setup with SQL visibility (ENABLE_ES=false → no
+# Elasticsearch) against an EXTERNAL PostgreSQL. Point TEMPORAL_ADDRESS
+# (in env/secrets) at "<release>-temporal:7233".
+temporal:
+  enabled: false
+  image:
+    repository: temporalio/auto-setup
+    tag: "1.28.1"
+    pullPolicy: IfNotPresent
+  namespace: default
+  # Databases are assumed to exist already; only set up the schema.
+  skipDbCreate: true
+  db:
+    driver: postgres12
+    host: ""
+    port: 5432
+    user: temporal
+    database: temporal
+    visibilityDatabase: temporal_visibility
+    # Password sourced from an existing Secret.
+    passwordSecret:
+      name: ""
+      key: ""
+    tls:
+      enabled: false
+      disableHostVerification: false
+  extraEnv: []
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+
 # Environment variables
 env:
   FRONTEND_URL: "http://localhost:4200"
@@ -93,7 +152,8 @@ env:
   NX_ADD_PLUGINS: "false"
   IS_GENERAL: "true"
 
-# Sensitive environment variables (to be stored in Secrets)
+# Sensitive environment variables. Rendered into a Secret ONLY when non-empty;
+# leave empty ({}) to supply everything via extraEnvFrom + your own Secret.
 secrets:
   DATABASE_URL: ""
   REDIS_URL: ""
