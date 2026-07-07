@@ -70,6 +70,12 @@ spec:
               value: "false"
             - name: SKIP_DB_CREATE
               value: {{ .Values.temporal.skipDbCreate | quote }}
+            # SQL visibility exposes only 3 Text search-attribute slots; the demo
+            # Custom*Field attributes auto-setup creates by default consume two,
+            # leaving too few for apps that register their own. auto-setup re-runs
+            # on every pod start, so skip them here or a restart re-breaks the app.
+            - name: SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES
+              value: {{ .Values.temporal.skipAddCustomSearchAttributes | quote }}
             - name: DEFAULT_NAMESPACE
               value: {{ .Values.temporal.namespace | quote }}
             {{- with .Values.temporal.extraEnv }}

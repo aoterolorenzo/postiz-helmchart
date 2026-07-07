@@ -123,6 +123,9 @@ temporal:
   namespace: default
   # Databases are assumed to exist already; only set up the schema.
   skipDbCreate: true
+  # Skip auto-setup's demo Custom*Field search attributes. Recommended with SQL
+  # visibility (limited Text slots) so apps can register their own.
+  skipAddCustomSearchAttributes: true
   db:
     driver: postgres12
     host: ""
